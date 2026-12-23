@@ -3,3 +3,18 @@ tests/fixtures/**/*.hex text eol=lf
 *.flatbuffers binary
 *.mvt binary
 *.osm text eol=lf
+
+/.github export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/tests export-ignore
+# Ship only public top-level Markdown and user-facing documentation.
+/*.md export-ignore
+/README.md -export-ignore
+/CHANGELOG.md -export-ignore
+/SECURITY.md -export-ignore
+/docs/* export-ignore
+/docs/*.md -export-ignore
+/docs/services -export-ignore
+/docs/quality.md export-ignore
+/docs/release.md export-ignore

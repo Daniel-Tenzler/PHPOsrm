@@ -38,6 +38,7 @@ jobs:
           tools: composer:v2
           coverage: xdebug
       - run: composer consumer
+      - run: composer dist-check
       - run: composer install --no-interaction --prefer-dist
       - run: composer coverage
         env:

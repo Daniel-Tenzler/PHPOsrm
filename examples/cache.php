@@ -32,7 +32,7 @@ $client = ClientFactory::create(
     cache: new Psr16Cache($pool),
     cacheTtl: 60,
     serviceTtls: ['tile' => 120],
-    datasetRevision: 'berlin-demo',
+    datasetRevision: getenv('OSRM_DATASET_REVISION') ?: 'berlin-demo',
 );
 
 foreach ([ResponseFormat::Json, ResponseFormat::FlatBuffers] as $format) {

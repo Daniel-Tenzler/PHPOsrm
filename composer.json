@@ -1,6 +1,8 @@
 {
     "name": "daniel-tenzler/php-osrm",
     "description": "Typed PHP client for the Open Source Routing Machine HTTP API",
+    "keywords": ["osrm", "routing", "openstreetmap", "distance-matrix", "map-matching"],
+    "authors": [{"name": "Daniel Tenzler"}],
     "type": "library",
     "license": "MIT",
     "require": {
@@ -22,7 +24,9 @@
         "predis/predis": "^3.0"
     },
     "suggest": {
-        "google/flatbuffers": "Required for ResponseFormat::FlatBuffers (^25.12.19)"
+        "google/flatbuffers": "Required for ResponseFormat::FlatBuffers (^25.12.19)",
+        "symfony/cache": "Provides PSR-16 adapters for memory and Redis caching",
+        "predis/predis": "PHP Redis client for the optional Redis cache example"
     },
     "autoload": {"psr-4": {
         "PhpOsrm\\": "src/",
@@ -36,6 +40,7 @@
             "@php tests/coverage.php"
         ],
         "consumer": "@php tests/consumer.php",
+        "dist-check": "@php tests/consumer.php --archive",
         "analyse": "phpstan analyse --memory-limit=512M --level=max src examples",
         "style": "phpcs --standard=PSR12 src tests examples",
         "check": ["@composer validate --strict", "@style", "@analyse", "@test"]
