@@ -32,37 +32,43 @@ final readonly class Client implements ClientInterface
         private HttpClient $httpClient,
         private RequestFactoryInterface $requestFactory,
         private ?LoggerInterface $logger = null,
+        private ResponseFormat $responseFormat = ResponseFormat::Json,
     ) {
     }
 
     public function route(RouteRequest $request): RouteResponse
     {
-        $response = $this->request('route', $request->profile, $request->path, $request->options);
-        return new RouteResponse($response);
+        $format = $request->responseFormat ?? $this->responseFormat;
+        $response = $this->request('route', $request->profile, $format->path($request->path), $request->options);
+        return new RouteResponse($response, $format);
     }
 
     public function table(TableRequest $request): TableResponse
     {
-        $response = $this->request('table', $request->profile, $request->path, $request->options);
-        return new TableResponse($response);
+        $format = $request->responseFormat ?? $this->responseFormat;
+        $response = $this->request('table', $request->profile, $format->path($request->path), $request->options);
+        return new TableResponse($response, $format);
     }
 
     public function nearest(NearestRequest $request): NearestResponse
     {
-        $response = $this->request('nearest', $request->profile, $request->path, $request->options);
-        return new NearestResponse($response);
+        $format = $request->responseFormat ?? $this->responseFormat;
+        $response = $this->request('nearest', $request->profile, $format->path($request->path), $request->options);
+        return new NearestResponse($response, $format);
     }
 
     public function match(MatchRequest $request): MatchResponse
     {
-        $response = $this->request('match', $request->profile, $request->path, $request->options);
-        return new MatchResponse($response);
+        $format = $request->responseFormat ?? $this->responseFormat;
+        $response = $this->request('match', $request->profile, $format->path($request->path), $request->options);
+        return new MatchResponse($response, $format);
     }
 
     public function trip(TripRequest $request): TripResponse
     {
-        $response = $this->request('trip', $request->profile, $request->path, $request->options);
-        return new TripResponse($response);
+        $format = $request->responseFormat ?? $this->responseFormat;
+        $response = $this->request('trip', $request->profile, $format->path($request->path), $request->options);
+        return new TripResponse($response, $format);
     }
 
     public function tile(TileRequest $request): TileResponse

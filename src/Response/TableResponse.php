@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpOsrm\Response;
 
+use PhpOsrm\ResponseFormat;
 use Psr\Http\Message\ResponseInterface;
 use PhpOsrm\Exception\ResponseException;
 
@@ -24,9 +25,9 @@ final readonly class TableResponse extends JsonResponse
     /** @var list<list<int|float|null>>|null */
     public ?array $fallbackSpeedCells;
 
-    public function __construct(ResponseInterface $response)
+    public function __construct(ResponseInterface $response, ResponseFormat $format = ResponseFormat::Json)
     {
-        parent::__construct($response);
+        parent::__construct($response, $format, 'table');
         $this->durations = $this->matrix('durations');
         $this->distances = $this->matrix('distances');
         $this->sources = $this->objects('sources');

@@ -15,9 +15,16 @@
     "require-dev": {
         "phpunit/phpunit": "^12.0",
         "phpstan/phpstan": "^2.1",
-        "squizlabs/php_codesniffer": "^4.0"
+        "squizlabs/php_codesniffer": "^4.0",
+        "google/flatbuffers": "^25.12.19"
     },
-    "autoload": {"psr-4": {"PhpOsrm\\": "src/"}},
+    "suggest": {
+        "google/flatbuffers": "Required for ResponseFormat::FlatBuffers (^25.12.19)"
+    },
+    "autoload": {"psr-4": {
+        "PhpOsrm\\": "src/",
+        "osrm\\engine\\api\\fbresult\\": "generated/osrm/engine/api/fbresult/"
+    }},
     "scripts": {
         "test": "phpunit --bootstrap vendor/autoload.php tests",
         "analyse": "phpstan analyse --level=max src",

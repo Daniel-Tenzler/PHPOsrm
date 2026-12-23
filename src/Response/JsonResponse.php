@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace PhpOsrm\Response;
 
 use PhpOsrm\Exception\ResponseException;
+use PhpOsrm\ResponseFormat;
+use PhpOsrm\FlatBuffers\Decoder;
 use Psr\Http\Message\ResponseInterface;
 
 abstract readonly class JsonResponse
 {
     public \stdClass $data;
 
-    protected function __construct(ResponseInterface $response)
+    protected function __construct(ResponseInterface $response, ResponseFormat $format, string $service)
     {
-        $data = json_decode((string) $response->getBody(), flags: JSON_BIGINT_AS_STRING);
+        $body = (string) $response->getBody();
+        $data = $format === ResponseFormat::Json
+            ? json_decode($body, flags: JSON_BIGINT_AS_STRING)
+            : Decoder::decode($body, $response->getStatusCode(), $service);
         $code = $data instanceof \stdClass ? ($data->code ?? null) : null;
         if ($response->getStatusCode() !== 200 || !$data instanceof \stdClass || $code !== 'Ok') {
             throw new ResponseException($response->getStatusCode(), is_string($code) ? $code : null);

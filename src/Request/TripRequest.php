@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpOsrm\Request;
 
+use PhpOsrm\ResponseFormat;
 use PhpOsrm\Exception\ValidationException;
 use PhpOsrm\ValueObject\Bearing;
 use PhpOsrm\ValueObject\Coordinate;
@@ -43,6 +44,7 @@ final readonly class TripRequest
         array|null $exclude = null,
         Snapping|null $snapping = null,
         bool|null $skipWaypoints = null,
+        public ?ResponseFormat $responseFormat = null,
     ) {
         if ($roundtrip === false && $source !== Source::First && $destination !== Destination::Last) {
             throw new ValidationException('Invalid trip options.');

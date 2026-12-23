@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpOsrm\Request;
 
+use PhpOsrm\ResponseFormat;
 use PhpOsrm\Exception\ValidationException;
 use PhpOsrm\ValueObject\Bearing;
 use PhpOsrm\ValueObject\Coordinate;
@@ -44,6 +45,7 @@ final readonly class RouteRequest
         array|null $exclude = null,
         Snapping|null $snapping = null,
         bool|null $skipWaypoints = null,
+        public ?ResponseFormat $responseFormat = null,
     ) {
         if (is_int($alternatives) && ($alternatives < 0 || $alternatives > 4294967295)) {
             throw new ValidationException('Invalid route options.');

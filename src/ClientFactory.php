@@ -21,6 +21,7 @@ final class ClientFactory
         ?HttpClient $httpClient = null,
         ?RequestFactoryInterface $requestFactory = null,
         ?LoggerInterface $logger = null,
+        ResponseFormat $responseFormat = ResponseFormat::Json,
     ): ClientInterface {
         if ($apiKey !== null) {
             if ($authentication !== null) {
@@ -34,6 +35,7 @@ final class ClientFactory
             $httpClient ?? new Guzzle(['connect_timeout' => 3, 'timeout' => 15]),
             $requestFactory ?? new HttpFactory(),
             $logger,
+            $responseFormat,
         );
     }
 }

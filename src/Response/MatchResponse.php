@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpOsrm\Response;
 
+use PhpOsrm\ResponseFormat;
 use Psr\Http\Message\ResponseInterface;
 use PhpOsrm\Exception\ResponseException;
 
@@ -15,9 +16,9 @@ final readonly class MatchResponse extends JsonResponse
     /** @var list<\stdClass|null>|null */
     public ?array $tracepoints;
 
-    public function __construct(ResponseInterface $response)
+    public function __construct(ResponseInterface $response, ResponseFormat $format = ResponseFormat::Json)
     {
-        parent::__construct($response);
+        parent::__construct($response, $format, 'match');
         $this->matchings = $this->routesFrom('matchings');
         $this->tracepoints = $this->tracepointsFromData();
     }

@@ -34,6 +34,23 @@ php examples/trip.php
 php examples/tile.php
 ```
 
+### Optional FlatBuffers
+
+JSON is the default. For binary responses on Route, Table, Nearest, Match and Trip install `composer require "google/flatbuffers:^25.12.19"` on 64-bit little-endian PHP. Bindings are included; no compiler is needed. Tiles always return MVT.
+
+```php
+use PhpOsrm\ResponseFormat;
+
+$client = ClientFactory::create(
+    baseUrl: 'http://localhost:5000',
+    responseFormat: ResponseFormat::FlatBuffers,
+);
+$binary = $client->route(new RouteRequest($points));
+$json = $client->route(new RouteRequest($points, responseFormat: ResponseFormat::Json));
+```
+
+`$points` is a list of coordinates as above. Both calls return `RouteResponse`. Binary `data` is normalized, not a lossless copy of JSON. **Use JSON if you need to distinguish unreachable table cells from zero.** See [format differences, regeneration and measurements](docs/plans/02.5-flatbuffers.md). Run `php examples/flatbuffers.php` against the Berlin graph to compare.
+
 ### Low-level access
 
 ```php
@@ -52,7 +69,7 @@ Register the factory result as `PhpOsrm\Contract\ClientInterface` in your contai
 ## Design decisions
 
 - Working package name: `daniel-tenzler/php-osrm`. Licensed under the [MIT License](LICENSE).
-- Target `ghcr.io/project-osrm/osrm-backend:v6.0.0` and its [HTTP reference](https://github.com/Project-OSRM/osrm-backend/blob/v6.0.0/docs/http.md). The URL version is `v1`, independent of the backend release. Live compatibility testing is pending.
+- Target `ghcr.io/project-osrm/osrm-backend:v6.0.0` and its [HTTP reference](https://github.com/Project-OSRM/osrm-backend/blob/v6.0.0/docs/http.md). The URL version is `v1`, independent of the backend release. All six examples passed against the [Berlin driving graph](tests/fixtures/berlin/README.md).
 - `ClientInterface` uses one typed request per method. A `route(array|RouteRequest $coordinates)` shortcut would give request objects a misleading named argument and would not generalize to tiles.
 
 ```php

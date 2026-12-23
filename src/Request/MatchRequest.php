@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpOsrm\Request;
 
+use PhpOsrm\ResponseFormat;
 use PhpOsrm\Exception\ValidationException;
 use PhpOsrm\ValueObject\Bearing;
 use PhpOsrm\ValueObject\Coordinate;
@@ -46,6 +47,7 @@ final readonly class MatchRequest
         array|null $exclude = null,
         Snapping|null $snapping = null,
         bool|null $skipWaypoints = null,
+        public ?ResponseFormat $responseFormat = null,
     ) {
         if ($radiuses !== null && in_array(Radius::Unlimited, $radiuses, true)) {
             throw new ValidationException('Invalid match options.');

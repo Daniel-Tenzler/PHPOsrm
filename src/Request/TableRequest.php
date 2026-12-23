@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpOsrm\Request;
 
+use PhpOsrm\ResponseFormat;
 use PhpOsrm\ValueObject\Bearing;
 use PhpOsrm\ValueObject\Coordinate;
 use PhpOsrm\ValueObject\EncodedPolyline;
@@ -42,6 +43,7 @@ final readonly class TableRequest
         array|null $exclude = null,
         Snapping|null $snapping = null,
         bool|null $skipWaypoints = null,
+        public ?ResponseFormat $responseFormat = null,
     ) {
         $query = new Query($coordinates);
         $this->path = $query->path;
