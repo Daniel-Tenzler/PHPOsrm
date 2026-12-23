@@ -33,48 +33,68 @@ final readonly class Client implements ClientInterface
         private RequestFactoryInterface $requestFactory,
         private ?LoggerInterface $logger = null,
         private ResponseFormat $responseFormat = ResponseFormat::Json,
+        private ResponseCache $cache = new ResponseCache(),
     ) {
     }
 
     public function route(RouteRequest $request): RouteResponse
     {
         $format = $request->responseFormat ?? $this->responseFormat;
-        $response = $this->request('route', $request->profile, $format->path($request->path), $request->options);
-        return new RouteResponse($response, $format);
+        return $this->fetch('route', $request, $format, fn($response) => new RouteResponse($response, $format));
     }
 
     public function table(TableRequest $request): TableResponse
     {
         $format = $request->responseFormat ?? $this->responseFormat;
-        $response = $this->request('table', $request->profile, $format->path($request->path), $request->options);
-        return new TableResponse($response, $format);
+        return $this->fetch('table', $request, $format, fn($response) => new TableResponse($response, $format));
     }
 
     public function nearest(NearestRequest $request): NearestResponse
     {
         $format = $request->responseFormat ?? $this->responseFormat;
-        $response = $this->request('nearest', $request->profile, $format->path($request->path), $request->options);
-        return new NearestResponse($response, $format);
+        return $this->fetch('nearest', $request, $format, fn($response) => new NearestResponse($response, $format));
     }
 
     public function match(MatchRequest $request): MatchResponse
     {
         $format = $request->responseFormat ?? $this->responseFormat;
-        $response = $this->request('match', $request->profile, $format->path($request->path), $request->options);
-        return new MatchResponse($response, $format);
+        return $this->fetch('match', $request, $format, fn($response) => new MatchResponse($response, $format));
     }
 
     public function trip(TripRequest $request): TripResponse
     {
         $format = $request->responseFormat ?? $this->responseFormat;
-        $response = $this->request('trip', $request->profile, $format->path($request->path), $request->options);
-        return new TripResponse($response, $format);
+        return $this->fetch('trip', $request, $format, fn($response) => new TripResponse($response, $format));
     }
 
     public function tile(TileRequest $request): TileResponse
     {
-        $response = $this->request('tile', $request->profile, $request->path);
-        return new TileResponse($response);
+        return $this->fetch('tile', $request, null, fn($response) => new TileResponse($response));
+    }
+
+    /**
+     * @template T of object
+     * @param callable(ResponseInterface): T $hydrate
+     * @return T
+     */
+    private function fetch(
+        string $service,
+        RouteRequest|TableRequest|NearestRequest|MatchRequest|TripRequest|TileRequest $request,
+        ?ResponseFormat $format,
+        callable $hydrate,
+    ): object {
+        $path = $format?->path($request->path) ?? $request->path;
+        $options = $request instanceof TileRequest ? [] : $request->options;
+        return $this->cache->remember(
+            $this->configuration,
+            $service,
+            $request->profile,
+            $path,
+            $options,
+            $format->name ?? 'mvt',
+            fn() => $this->request($service, $request->profile, $path, $options),
+            $hydrate,
+        );
     }
 
     public function request(string $service, string $profile, string $payload, array $options = []): ResponseInterface

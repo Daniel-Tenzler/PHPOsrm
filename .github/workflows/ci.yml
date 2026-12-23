@@ -16,3 +16,21 @@ jobs:
           coverage: none
       - run: composer install --no-interaction --prefer-dist
       - run: composer check
+  redis:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: vendor/bin/phpunit --bootstrap vendor/autoload.php tests/CacheTest.php
+        env:
+          OSRM_TEST_REDIS: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}
