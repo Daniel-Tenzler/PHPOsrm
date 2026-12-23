@@ -2,7 +2,7 @@
     "name": "daniel-tenzler/php-osrm",
     "description": "Typed PHP client for the Open Source Routing Machine HTTP API",
     "type": "library",
-    "license": "proprietary",
+    "license": "MIT",
     "require": {
         "php": "^8.3",
         "guzzlehttp/guzzle": "^7.9",
