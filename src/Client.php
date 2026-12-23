@@ -7,6 +7,7 @@ namespace PhpOsrm;
 use PhpOsrm\Contract\ClientInterface;
 use PhpOsrm\Exception\ConfigurationException;
 use PhpOsrm\Exception\TransportException;
+use PhpOsrm\Response\Success;
 use PhpOsrm\Request\RouteRequest;
 use PhpOsrm\Response\RouteResponse;
 use PhpOsrm\Request\TableRequest;
@@ -93,7 +94,11 @@ final readonly class Client implements ClientInterface
             $options,
             $format->name ?? 'mvt',
             fn() => $this->request($service, $request->profile, $path, $options),
-            $hydrate,
+            static function (ResponseInterface $response) use ($request, $hydrate) {
+                $result = $hydrate($response);
+                Success::validate($request, $result);
+                return $result;
+            },
         );
     }
 
@@ -101,7 +106,8 @@ final readonly class Client implements ClientInterface
     {
         if (
             !in_array($service, ['route', 'table', 'nearest', 'match', 'trip', 'tile'], true)
-            || !preg_match('/^[a-zA-Z0-9_-]+$/D', $profile)
+            || !preg_match('/^[a-zA-Z0-9_.~:-]+$/D', $profile)
+            || in_array($profile, ['.', '..'], true)
             || in_array($payload, ['', '.', '..'], true)
         ) {
             throw new ConfigurationException('Invalid OSRM path.');
@@ -130,7 +136,11 @@ final readonly class Client implements ClientInterface
         try {
             return $this->httpClient->sendRequest($request);
         } catch (ClientExceptionInterface $error) {
-            $this->logger?->error('OSRM transport failed.', ['service' => $service]);
+            try {
+                $this->logger?->error('OSRM transport failed.', ['service' => $service]);
+            } catch (\Throwable) {
+                // Preserve the transport cause even if diagnostics fail.
+            }
             throw new TransportException('OSRM transport failed.', previous: $error);
         }
     }

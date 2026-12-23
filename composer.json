@@ -8,14 +8,14 @@
         "guzzlehttp/guzzle": "^7.9",
         "guzzlehttp/psr7": "^2.7",
         "psr/http-client": "^1.0",
-        "psr/http-factory": "^1.0",
+        "psr/http-factory": "^1.1",
         "psr/http-message": "^2.0",
         "psr/log": "^3.0",
         "psr/simple-cache": "^3.0"
     },
     "require-dev": {
         "phpunit/phpunit": "^12.0",
-        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan": "^2.4.1",
         "squizlabs/php_codesniffer": "^4.0",
         "google/flatbuffers": "^25.12.19",
         "symfony/cache": "^7.4",
@@ -29,8 +29,14 @@
         "osrm\\engine\\api\\fbresult\\": "generated/osrm/engine/api/fbresult/"
     }},
     "scripts": {
-        "test": "phpunit --bootstrap vendor/autoload.php tests",
-        "analyse": "phpstan analyse --level=max src examples",
+        "test": "phpunit --bootstrap vendor/autoload.php --exclude-group integration tests",
+        "integration": "@php tests/integration/run.php",
+        "coverage": [
+            "phpunit --bootstrap vendor/autoload.php --exclude-group integration --coverage-filter src --coverage-clover .phpunit.cache/clover.xml --coverage-text --fail-on-warning tests",
+            "@php tests/coverage.php"
+        ],
+        "consumer": "@php tests/consumer.php",
+        "analyse": "phpstan analyse --memory-limit=512M --level=max src examples",
         "style": "phpcs --standard=PSR12 src tests examples",
         "check": ["@composer validate --strict", "@style", "@analyse", "@test"]
     }

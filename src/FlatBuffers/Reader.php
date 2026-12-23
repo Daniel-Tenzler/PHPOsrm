@@ -76,10 +76,10 @@ final class Reader
                 }
                 continue;
             }
-            if ($field < 4 || $field + self::width($type) > $size) {
+            $pos = $at + $field;
+            if ($field < 4 || $field + self::width($type) > $size || $pos % self::alignment($type) !== 0) {
                 throw new UnexpectedValueException();
             }
-            $pos = $at + $field;
             if ($type[0] !== '[') {
                 $data->$key = $this->value($type, $pos, $table->$getter());
                 continue;
@@ -87,6 +87,16 @@ final class Reader
             $data->$key = $this->vector($table, $getter, substr($type, 1, -1), $pos);
         }
         return Decoder::normalize($name, $data);
+    }
+
+    // Structs align to their largest member, not the size of the whole struct.
+    private static function alignment(string $type): int
+    {
+        return match ($type) {
+            'Position' => 4,
+            'Uint64Pair' => 8,
+            default => self::width($type),
+        };
     }
 
     private static function width(string $type): int
@@ -104,6 +114,9 @@ final class Reader
     private function vector(Table $table, string $getter, string $type, int $pos): array
     {
         $start = $this->offset($pos);
+        if (($start + 4) % self::alignment($type) !== 0) {
+            throw new UnexpectedValueException();
+        }
         $count = $this->buffer->getInt($start);
         $width = self::width($type);
         // Bound cumulative traversal even if many offsets alias one vector.

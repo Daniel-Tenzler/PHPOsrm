@@ -13,6 +13,7 @@ use PhpOsrm\ValueObject\EncodedPolyline;
 final readonly class MatchRequest
 {
     public string $path;
+    public int $coordinateCount;
 
     /** @var array<string, string> */
     public array $options;
@@ -54,6 +55,7 @@ final readonly class MatchRequest
         }
         $query = new Query($coordinates);
         $this->path = $query->path;
+        $this->coordinateCount = $query->count;
         $this->options = $query->serialize([
             'steps' => $steps,
             'geometries' => $geometries,

@@ -17,8 +17,8 @@ final readonly class Maneuver
     public function __construct(Field $field)
     {
         $this->location = $field->get('location')->position();
-        $this->bearing_before = $field->get('bearing_before')->index();
-        $this->bearing_after = $field->get('bearing_after')->index();
+        $this->bearing_before = $field->get('bearing_before')->index(359);
+        $this->bearing_after = $field->get('bearing_after')->index(359);
         $this->type = $field->get('type')->text();
         $this->modifier = $field->optional('modifier')?->text();
         $this->exit = $field->optional('exit')?->index();

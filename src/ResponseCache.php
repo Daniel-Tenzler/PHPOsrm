@@ -66,7 +66,7 @@ final readonly class ResponseCache
 
         ksort($options, SORT_STRING);
         $key = hash('sha256', serialize([
-            'phposrm-v1', $configuration->baseUrl, $service, $profile, $path, $options,
+            'phposrm-v2', $configuration->baseUrl, $service, $profile, $path, $options,
             $representation, $this->revision, $this->scope, $auth?->name, $auth?->inQuery,
         ]));
         try {
@@ -87,7 +87,7 @@ final readonly class ResponseCache
         $result = $hydrate(new Response($response->getStatusCode(), [
             'Content-Type' => $response->getHeaderLine('Content-Type'),
         ], $body));
-        if ($auth !== null && str_contains($body, preg_replace('/^Bearer /', '', $auth->value) ?? $auth->value)) {
+        if ($auth !== null && self::echoes($auth, $body, $representation === ResponseFormat::Json->name)) {
             return $result;
         }
         try {
@@ -98,6 +98,57 @@ final readonly class ResponseCache
             $this->warn($service, 'write');
         }
         return $result;
+    }
+
+    private static function echoes(Authentication $auth, string $body, bool $json): bool
+    {
+        $secrets = [trim($auth->value)];
+        if (preg_match('/^(Bearer|Basic) +(.+)$/iD', $secrets[0], $parts)) {
+            $secrets[] = $parts[2];
+            if (strcasecmp($parts[1], 'Basic') === 0) {
+                $decoded = base64_decode($parts[2], true);
+                if ($decoded !== false) {
+                    $secrets = array_merge($secrets, explode(':', $decoded, 2));
+                }
+            }
+        }
+        $needles = [];
+        foreach ($secrets as $secret) {
+            if ($secret !== '') {
+                array_push($needles, $secret, rawurlencode($secret), urlencode($secret));
+            }
+        }
+        $needles = array_unique($needles);
+        foreach ($needles as $needle) {
+            if (str_contains($body, $needle)) {
+                return true;
+            }
+        }
+        if (!$json || !str_contains($body, '\\')) {
+            return false;
+        }
+        // Inspect every string token, including keys overwritten during JSON decoding.
+        $offset = 0;
+        while (($start = strpos($body, '"', $offset)) !== false) {
+            $offset = $start + 1;
+            while (true) {
+                $offset += strcspn($body, '"\\', $offset);
+                if (($body[$offset++] ?? null) !== '\\') {
+                    break;
+                }
+                ++$offset;
+            }
+            $token = json_decode(substr($body, $start, $offset - $start));
+            if (!is_string($token)) {
+                return true;
+            }
+            foreach ($needles as $needle) {
+                if (str_contains($token, $needle)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // Detect truncated or misplaced opaque tiles as well as structured bodies.

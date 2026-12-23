@@ -1,0 +1,5 @@
+tests/fixtures/**/*.json text eol=lf
+tests/fixtures/**/*.hex text eol=lf
+*.flatbuffers binary
+*.mvt binary
+*.osm text eol=lf

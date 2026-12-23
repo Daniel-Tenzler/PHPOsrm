@@ -1,0 +1,16 @@
+services:
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0@sha256:729461bcc9ae9e6aafa92c0f93db9b060a32e85d5e72092c01ae4a4a9f1eb564
+    ports: ["127.0.0.1::5000"]
+    volumes: ["./roads.osm:/input.osm:ro"]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cp /input.osm /tmp/roads.osm
+        osrm-extract -t 2 -p /opt/car.lua --small-component-size 1 /tmp/roads.osm
+        osrm-partition -t 2 /tmp/roads.osrm
+        osrm-customize -t 2 /tmp/roads.osrm
+        exec osrm-routed -t 2 --algorithm mld /tmp/roads.osrm
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    ports: ["127.0.0.1::6379"]

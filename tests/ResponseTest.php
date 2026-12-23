@@ -111,6 +111,8 @@ final class ResponseTest extends TestCase
         $data = json_decode($this->fixture('berlin/full.json'));
         $data->routes[0]->legs[0]->steps[0]->maneuver->location[1] = 'secret';
         $cases = [
+            [RouteResponse::class, '{"code":"Ok","routes":[{"distance":1,"duration":2,"legs":[]}]}',
+                '$.routes[0].legs'],
             [RouteResponse::class, json_encode($data), '$.routes[0].legs[0].steps[0].maneuver.location[1]'],
             [RouteResponse::class, '{"routes":[]}', '$.code'],
             [RouteResponse::class, '{"code":"Ok","routes":[]}', '$.routes'],
@@ -124,6 +126,35 @@ final class ResponseTest extends TestCase
             [TableResponse::class, '{"code":"Ok","durations":[[0]],"fallback_speed_cells":[[0,2]]}',
                 '$.fallback_speed_cells[0]'],
         ];
+        foreach ([-0.1, 1.1] as $confidence) {
+            $match = json_decode($this->fixture('match.json'));
+            $match->matchings[0]->confidence = $confidence;
+            $cases[] = [MatchResponse::class, json_encode($match), '$.matchings[0].confidence'];
+        }
+        foreach (['matchings_index', 'waypoint_index'] as $name) {
+            $match = json_decode($this->fixture('match.json'));
+            $match->tracepoints[0]->$name = 2;
+            $cases[] = [MatchResponse::class, json_encode($match), '$.tracepoints[0].' . $name];
+        }
+        foreach (['in', 'out', 'bearings', 'bearing_before', 'bearing_after'] as $name) {
+            $route = json_decode($this->fixture('berlin/full.json'));
+            $step = $route->routes[0]->legs[0]->steps[0];
+            $path = '$.routes[0].legs[0].steps[0].';
+            if (str_starts_with($name, 'bearing_')) {
+                $step->maneuver->$name = 360;
+                $path .= 'maneuver.' . $name;
+            } else {
+                $intersection = $step->intersections[0];
+                $path .= 'intersections[0].' . $name;
+                if ($name === 'bearings') {
+                    $intersection->bearings[0] = 360;
+                    $path .= '[0]';
+                } else {
+                    $intersection->$name = count($intersection->bearings);
+                }
+            }
+            $cases[] = [RouteResponse::class, json_encode($route), $path];
+        }
         foreach ($cases as [$class, $body, $path]) {
             try {
                 new $class(new Response(200, [], $body));

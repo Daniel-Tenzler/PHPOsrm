@@ -62,7 +62,7 @@ final class Decoder
                 default => throw new UnexpectedValueException(),
             };
             foreach ($root->routes as $route) {
-                if (!$route instanceof stdClass || empty($route->legs)) {
+                if (!$route instanceof stdClass) {
                     throw new UnexpectedValueException();
                 }
                 if ($service !== 'match') {
@@ -142,6 +142,8 @@ final class Decoder
             $data->annotation = $data->annotations;
             unset($data->annotations);
         } elseif ($name === 'StepManeuver') {
+            $data->bearing_before = self::bearing($data->bearing_before);
+            $data->bearing_after = self::bearing($data->bearing_after);
             $data->type = self::label($data->type, true);
             if ($data->modifier === Turn::None) {
                 unset($data->modifier);
@@ -154,6 +156,9 @@ final class Decoder
         } elseif ($name === 'Lane' && is_array($data->indications ?? null)) {
             $data->indications = array_map(self::turn(...), $data->indications);
         } elseif ($name === 'Intersection') {
+            if (is_array($data->bearings ?? null)) {
+                $data->bearings = array_map(self::bearing(...), $data->bearings);
+            }
             foreach (['in', 'out'] as $key) {
                 $field = $key . '_bearing';
                 if ($data->$field !== 4294967295) {
@@ -163,6 +168,15 @@ final class Decoder
             }
         }
         return $data;
+    }
+
+    private static function bearing(mixed $degrees): int
+    {
+        if (!is_int($degrees)) {
+            throw new UnexpectedValueException();
+        }
+        // v6 rounds north to 360 in binary only. Leave other errors for Field.
+        return $degrees === 360 ? 0 : $degrees;
     }
 
     private static function turn(mixed $value): string

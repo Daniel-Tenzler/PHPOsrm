@@ -63,9 +63,10 @@ final readonly class Field
         return is_int($v) || (is_float($v) && is_finite($v)) ? $v : $this->invalid();
     }
 
-    public function index(): int
+    public function index(int $maximum = PHP_INT_MAX): int
     {
-        return is_int($this->value) && $this->value >= 0 ? $this->value : $this->invalid();
+        return is_int($this->value) && $this->value >= 0 && $this->value <= $maximum
+            ? $this->value : $this->invalid();
     }
 
     public function node(): int|string

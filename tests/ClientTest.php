@@ -78,7 +78,8 @@ final class ClientTest extends TestCase
     {
         $cause = new ConnectException('timeout: secret', new Request('GET', 'https://host'));
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('error')->with('OSRM transport failed.', ['service' => 'nearest']);
+        $logger->expects(self::once())->method('error')->with('OSRM transport failed.', ['service' => 'nearest'])
+            ->willThrowException(new \RuntimeException('logger offline'));
         $client = ClientFactory::create(
             'https://host',
             authentication: Authentication::bearer('secret'),

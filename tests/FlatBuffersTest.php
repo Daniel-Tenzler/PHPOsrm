@@ -9,7 +9,9 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
 use PhpOsrm\ClientFactory;
 use PhpOsrm\Contract\ClientInterface;
+use PhpOsrm\Exception\MalformedResponseException;
 use PhpOsrm\Exception\ResponseException;
+use PhpOsrm\Request\Geometry;
 use PhpOsrm\Request\MatchRequest;
 use PhpOsrm\Request\NearestRequest;
 use PhpOsrm\Request\RouteRequest;
@@ -47,9 +49,16 @@ final class FlatBuffersTest extends TestCase
         foreach (['route', 'table', 'nearest', 'match', 'trip'] as $name) {
             $this->stub->append(new Response(200, [], $this->fixture($name)));
         }
-        $result = $this->client->route(new RouteRequest($this->points, steps: true));
+        $points = [...$this->points, Coordinate::fromLngLat(13.42, 52.52)];
+        $result = $this->client->route(new RouteRequest(
+            $points,
+            steps: true,
+            geometries: Geometry::GeoJson,
+            annotations: true,
+        ));
         self::assertSame(
-            '/maps/route/v1/driving/13.4,52.5;13.41,52.51.flatbuffers?steps=true',
+            '/maps/route/v1/driving/13.4,52.5;13.41,52.51;13.42,52.52.flatbuffers?steps=true'
+            . '&geometries=geojson&annotations=true',
             $this->stub->getLastRequest()->getRequestTarget(),
         );
         $route = $result->routes[0];
@@ -60,7 +69,7 @@ final class FlatBuffersTest extends TestCase
         self::assertSame(12, $route->data->legs[0]->annotation->distance[0]);
         self::assertSame('Friedrichstraße', $result->waypoints[0]->name);
 
-        $table = $this->client->table(new TableRequest($this->points));
+        $table = $this->client->table(new TableRequest($points, sources: [0], destinations: [1, 2]));
         self::assertCount(1, $table->sources);
         self::assertCount(2, $table->destinations);
         self::assertEqualsWithDelta(248.4, $table->durations[0][0], 0.001);
@@ -70,13 +79,13 @@ final class FlatBuffersTest extends TestCase
         self::assertSame([8507892381, 21487242], $nearest->waypoints[0]->nodes);
         self::assertEqualsWithDelta(52.517034, $nearest->waypoints[0]->location[1], 0.000002);
 
-        $match = $this->client->match(new MatchRequest($this->points));
+        $match = $this->client->match(new MatchRequest([...$points, ...$this->points]));
         self::assertSame([1, 2], array_keys($match->tracepoints, null, true));
         self::assertSame(0, $match->tracepoints[0]->waypoint_index);
         self::assertSame(119.5, $match->matchings[0]->distance);
         self::assertSame('mfp_Ic_vpAoCXeAJ', $match->matchings[0]->data->geometry);
 
-        $trip = $this->client->trip(new TripRequest($this->points));
+        $trip = $this->client->trip(new TripRequest($points));
         self::assertSame([0, 2, 1], array_column($trip->waypoints, 'waypoint_index'));
         self::assertEqualsWithDelta(7996.6, $trip->trips[0]->distance, 0.001);
     }
@@ -84,7 +93,7 @@ final class FlatBuffersTest extends TestCase
     public function testOverridesAndTile(): void
     {
         $this->stub->append(
-            new Response(200, [], '{"code":"Ok"}'),
+            new Response(200, [], '{"code":"Ok","waypoints":[{"location":[0,0],"distance":0}]}'),
             new Response(200, [], $this->fixture('nearest')),
             new Response(200, [], "\0\xff"),
         );
@@ -117,10 +126,58 @@ final class FlatBuffersTest extends TestCase
         $this->client->table($request);
     }
 
+    public function testRoundedNorthInBinaryManeuversAndIntersections(): void
+    {
+        $body = $this->fixture('route');
+        $request = new RouteRequest([...$this->points, $this->points[0]], steps: true);
+        $offsets = [15910 => 'bearing_after', 15006 => 'bearing_before', 15884 => 'bearings[0]'];
+        $rounded = $body;
+        foreach ($offsets as $offset => $field) {
+            $rounded = substr_replace($rounded, pack('v', 360), $offset, 2);
+            $invalid = substr_replace($body, pack('v', 361), $offset, 2);
+            $this->stub->append(new Response(200, [], $invalid));
+            try {
+                $this->client->route($request);
+                self::fail('Out-of-range binary bearing accepted');
+            } catch (MalformedResponseException $error) {
+                self::assertStringEndsWith($field, $error->fieldPath);
+            }
+        }
+        $this->stub->append(new Response(200, [], $rounded));
+        $steps = $this->client->route($request)->routes[0]->legs[0]->steps;
+        self::assertSame(0, $steps[0]->maneuver->bearing_after);
+        self::assertSame(0, $steps[1]->maneuver->bearing_before);
+        self::assertSame(0, $steps[0]->intersections[0]->bearings[0]);
+    }
+
+    public function testEmptyLegVectorUsesSharedFieldValidation(): void
+    {
+        $body = $this->fixture('route');
+        self::assertSame(pack('V', 2), substr($body, 788, 4));
+        $this->stub->append(new Response(200, [], substr_replace($body, pack('V', 0), 788, 4)));
+        try {
+            $this->client->route(new RouteRequest([...$this->points, $this->points[0]]));
+            self::fail('Empty FlatBuffers legs accepted');
+        } catch (MalformedResponseException $error) {
+            self::assertSame('$.routes[0].legs', $error->fieldPath);
+        }
+    }
+
     public function testServerErrorsAndCorruption(): void
     {
         $nearest = $this->fixture('nearest');
         $cases = [
+            [200, substr_replace($nearest, pack('V', 22), 0, 4), null], // unaligned root
+            [200, substr_replace($nearest, pack('v', 11), 8, 2), null], // odd vtable
+            [200, substr_replace($nearest, pack('v', 8), 18, 2), null], // field beyond object
+            [200, substr_replace($nearest, pack('V', 0x7fffffff), 28, 4), null], // vector length
+            [200, substr_replace($nearest, pack('V', 0), 32, 4), null], // self-reference
+            [200, substr_replace($nearest, pack('v', 31), 44, 2), null], // unaligned float
+            [200, substr_replace($nearest, pack('v', 35), 48, 2), null], // unaligned Position
+            [200, substr_replace($nearest, pack('v', 8), 50, 2), null], // Uint64Pair at 52+8
+            [200, substr_replace($nearest, pack('g', NAN), 88, 4), null], // invalid position
+            [200, substr_replace($nearest, "\xff", 100, 1), null], // invalid UTF-8
+            [200, substr_replace($nearest, 'x', 212, 1), null], // missing NUL
             [400, $this->fixture('error'), 'NoSegment'],
             [200, $this->fixture('error'), 'NoSegment'],
             [400, '{"code":"InvalidQuery"}', 'InvalidQuery'],

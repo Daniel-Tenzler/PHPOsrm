@@ -11,11 +11,16 @@ use PhpOsrm\Authentication;
 use PhpOsrm\ClientFactory;
 use PhpOsrm\Contract\ClientInterface;
 use PhpOsrm\Exception\ConfigurationException;
+use PhpOsrm\Exception\MalformedResponseException;
 use PhpOsrm\Exception\ResponseException;
 use PhpOsrm\Exception\TransportException;
+use PhpOsrm\Request\Annotation;
+use PhpOsrm\Request\Geometry;
 use PhpOsrm\Request\MatchRequest;
 use PhpOsrm\Request\NearestRequest;
+use PhpOsrm\Request\Overview;
 use PhpOsrm\Request\RouteRequest;
+use PhpOsrm\Request\TableAnnotation;
 use PhpOsrm\Request\TableRequest;
 use PhpOsrm\Request\TileRequest;
 use PhpOsrm\Request\TripRequest;
@@ -52,7 +57,11 @@ final class CacheTest extends TestCase
                 return parent::set($key, $value, $ttl);
             }
         };
-        $this->points = [Coordinate::fromLngLat(13.4, 52.5), Coordinate::fromLngLat(13.41, 52.51)];
+        $this->points = [
+            Coordinate::fromLngLat(13.4, 52.5),
+            Coordinate::fromLngLat(13.41, 52.51),
+            Coordinate::fromLngLat(13.42, 52.52),
+        ];
         $this->route = new RouteRequest($this->points);
     }
 
@@ -64,7 +73,7 @@ final class CacheTest extends TestCase
         ]);
     }
 
-    private function queue(string $fixture = 'minimal.json', int $count = 1): void
+    private function queue(string $fixture = 'route.json', int $count = 1): void
     {
         $body = file_get_contents(__DIR__ . '/fixtures/berlin/' . $fixture);
         for ($i = 0; $i < $count; ++$i) {
@@ -78,10 +87,17 @@ final class CacheTest extends TestCase
             $client = $this->client(responseFormat: $format);
             $requests = [
                 'route' => $this->route,
-                'table' => new TableRequest($this->points),
-                'match' => new MatchRequest($this->points),
-                'trip' => new TripRequest($this->points),
-                'nearest' => new NearestRequest([$this->points[0]]),
+                'table' => new TableRequest($this->points, sources: [0], destinations: [1, 2]),
+                'match' => new MatchRequest([
+                    ...$this->points,
+                    ...array_slice($this->points, 0, $format === ResponseFormat::Json ? 1 : 2),
+                ]),
+                'trip' => new TripRequest(
+                    $this->points,
+                    roundtrip: $format !== ResponseFormat::Json,
+                    source: \PhpOsrm\Request\Source::First,
+                ),
+                'nearest' => new NearestRequest([$this->points[0]], number: 2),
             ];
             foreach ($requests as $service => $request) {
                 $this->queue($service . '.' . strtolower($format->name));
@@ -112,7 +128,7 @@ final class CacheTest extends TestCase
         self::assertCount(0, $this->http);
         $this->queue('table.json', 2);
         foreach ([[0, 1], [1, 0]] as $indices) {
-            $client->table(new TableRequest($this->points, sources: $indices));
+            $client->table(new TableRequest($this->points, sources: [0], destinations: $indices));
         }
         self::assertCount(0, $this->http);
     }
@@ -133,6 +149,172 @@ final class CacheTest extends TestCase
             self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $key);
             self::assertStringNotContainsString('secret', $this->cache->get($key));
         }
+    }
+
+    public function testEscapedCredentialsNeverStored(): void
+    {
+        $basic = Authentication::basic('alice', 'pa:ss');
+        $token = substr($basic->value, 6);
+        $cases = [
+            [Authentication::query('api_key', 'key/abc'), '"extra":"key\\/abc"'],
+            [Authentication::header('X-Key', 'secret'), '"s\\u0065cret":true'],
+            [Authentication::header('Authorization', 'bEaReR secret'), '"extra":"secr\\u0065t","extra":false'],
+            [Authentication::bearer('secret'), '"extra":[{"message":"secret"}]'],
+            [$basic, '"extra":"' . $token . '"'],
+            [$basic, '"extra":"pa\\u003ass"'],
+            [$basic, '"extra":"alice:pa:ss"'],
+        ];
+        foreach ($cases as [$auth, $extra]) {
+            $body = '{"code":"Ok",' . $extra . '}';
+            $this->http->append(new Response(200, [], $body));
+            $client = $this->client(authentication: $auth, cacheScope: 'tenant');
+            $client->nearest(new NearestRequest([$this->points[0]], skipWaypoints: true));
+            self::assertSame([], $this->cache->keys);
+        }
+        $client = $this->client(authentication: $basic, cacheScope: 'tenant');
+        $this->http->append(new Response(200, [], '{"code":"Ok","extra":"safe\\/escaped"}'));
+        $client->nearest(new NearestRequest([$this->points[0]], skipWaypoints: true));
+        self::assertCount(1, $this->cache->keys);
+    }
+
+    public function testLowPrecisionDoesNotMergeCacheKeys(): void
+    {
+        $old = ini_set('serialize_precision', '4');
+        try {
+            $client = $this->client();
+            $this->queue('nearest.json', 2);
+            foreach ([13.388861, 13.388862] as $lng) {
+                $point = Coordinate::fromLngLat($lng, 52.517037);
+                $client->nearest(new NearestRequest([$point], number: 2));
+            }
+            self::assertCount(2, array_unique($this->cache->keys));
+        } finally {
+            ini_set('serialize_precision', $old);
+        }
+    }
+
+    public function testRequestMismatchNeverStored(): void
+    {
+        $client = $this->client();
+        $origin = [$this->points[0]];
+        $pair = array_slice($this->points, 0, 2);
+        $table = new TableRequest($pair, sources: [1], annotations: TableAnnotation::Both, skipWaypoints: true);
+        $missing = '{"code":"Ok"}';
+        $matrix = '{"code":"Ok","durations":[[1,2]]}';
+        $fixture = static fn($name) => file_get_contents(__DIR__ . '/fixtures/berlin/' . $name);
+        $cases = [
+            ['nearest', new NearestRequest($origin), $missing, '$.waypoints'],
+            ['nearest', new NearestRequest($origin), '{"code":"Ok","waypoints":[]}', '$.waypoints'],
+            ['nearest', new NearestRequest($origin), $fixture('nearest.json'), '$.waypoints'],
+            ['table', $table, $matrix, '$.distances'],
+            ['table', $table, '{"code":"Ok","distances":[[1,2]]}', '$.durations'],
+            ['table', $table, '{"code":"Ok","durations":[[1]],"distances":[[2]]}', '$.durations'],
+            ['table', new TableRequest($pair, skipWaypoints: true), $matrix, '$.durations'],
+            ['table', new TableRequest($pair, sources: [1]), $matrix, '$.sources'],
+            ['route', new RouteRequest($pair), $fixture('minimal.json'), '$.waypoints'],
+            ['route', new RouteRequest($this->points, skipWaypoints: true),
+                $fixture('minimal.json'), '$.routes[0].legs'],
+            ['trip', new TripRequest($pair), $fixture('trip.json'), '$.waypoints'],
+            ['trip', new TripRequest($this->points), $fixture('trip.json'), '$.trips'],
+            ['match', new MatchRequest($pair), $fixture('match.json'), '$.tracepoints'],
+        ];
+        foreach ($cases as [$service, $request, $body, $path]) {
+            $this->http->append(new Response(200, [], $body));
+            try {
+                $client->$service($request);
+                self::fail('Mismatched success accepted');
+            } catch (MalformedResponseException $error) {
+                self::assertSame($path, $error->fieldPath);
+                self::assertSame([], $this->cache->keys);
+            }
+        }
+        $this->http->append(new Response(200, [], $missing));
+        $skip = new NearestRequest($origin, skipWaypoints: true);
+        self::assertNull($client->nearest($skip)->waypoints);
+        self::assertNull($client->nearest($skip)->waypoints);
+        self::assertCount(1, $this->cache->keys);
+    }
+
+    public function testIncompleteRequestedPathsNeverStored(): void
+    {
+        $client = $this->client();
+        $pair = array_slice($this->points, 0, 2);
+        $fixture = static fn($name) => file_get_contents(__DIR__ . '/fixtures/' . $name);
+        $route = $fixture('route.json');
+        $full = json_decode($fixture('berlin/full.json'));
+        $full->routes[] = clone $full->routes[0];
+        $full->routes[1]->legs[1] = clone $full->routes[1]->legs[1];
+        $full->routes[1]->legs[1]->steps = [];
+        $missingSteps = json_encode($full);
+        unset($full->routes[1]->legs[1]->annotation);
+        $missingAnnotation = json_encode($full);
+        unset($full->routes[1]->geometry);
+        $missingOverview = json_encode($full);
+        $full = json_decode($fixture('berlin/full.json'));
+        unset($full->routes[0]->legs[1]->annotation->speed);
+        $partial = json_encode($full);
+        $binary = $fixture('berlin/route.flatbuffers');
+        $fb = ResponseFormat::FlatBuffers;
+        $cases = [
+            ['route', new RouteRequest($pair, steps: true, annotations: true, skipWaypoints: true),
+                $route, '$.routes[0].legs[0].steps'],
+            ['route', new RouteRequest($pair, annotations: true, skipWaypoints: true),
+                $route, '$.routes[0].legs[0].annotation.distance'],
+            ['route', new RouteRequest($pair, overview: Overview::Full, skipWaypoints: true),
+                $route, '$.routes[1].geometry'],
+            ['route', new RouteRequest($this->points, alternatives: true, overview: Overview::Simplified),
+                $missingOverview, '$.routes[1].geometry'],
+            ['route', new RouteRequest($this->points, alternatives: true, steps: true),
+                $missingSteps, '$.routes[1].legs[1].steps'],
+            ['route', new RouteRequest($this->points, alternatives: true, annotations: true),
+                $missingAnnotation, '$.routes[1].legs[1].annotation'],
+            ['route', new RouteRequest($this->points, annotations: [Annotation::Nodes, Annotation::Speed]),
+                $partial, '$.routes[0].legs[1].annotation.speed'],
+            ['route', new RouteRequest($this->points, geometries: Geometry::Polyline),
+                $fixture('berlin/full.json'), '$.routes[0].geometry'],
+            ['trip', new TripRequest($this->points, steps: true, responseFormat: $fb),
+                $fixture('berlin/trip.flatbuffers'), '$.trips[0].legs[0].steps'],
+            ['match', new MatchRequest([...$this->points, ...$pair], annotations: [Annotation::Nodes]),
+                $fixture('match.json'), '$.matchings[0].legs[0].annotation'],
+            ['route', new RouteRequest($this->points, annotations: true, responseFormat: $fb),
+                substr_replace($binary, "\0\0", 9668, 2), '$.routes[0].legs[0].annotation'],
+            ['route', new RouteRequest($this->points, overview: Overview::Full, responseFormat: $fb),
+                substr_replace($binary, "\0\0", 592, 2), '$.routes[0].geometry'],
+        ];
+        foreach ($cases as [$service, $request, $body, $path]) {
+            $this->http->append(new Response(200, [], $body));
+            try {
+                $client->$service($request);
+                self::fail("Missing requested content accepted: $path");
+            } catch (MalformedResponseException $error) {
+                self::assertSame($path, $error->fieldPath);
+                self::assertSame([], $this->cache->keys);
+            }
+        }
+        $this->queue('minimal.json');
+        $minimal = new RouteRequest($pair, overview: Overview::None, skipWaypoints: true);
+        self::assertNull($client->route($minimal)->routes[0]->geometry);
+    }
+
+    public function testChecksumValidBinaryHitWithoutRequestedStepsIsRepaired(): void
+    {
+        $client = $this->client(responseFormat: ResponseFormat::FlatBuffers);
+        $request = new RouteRequest($this->points, steps: true, geometries: Geometry::GeoJson);
+        $this->queue('route.flatbuffers', 2);
+        $live = $client->route($request);
+        $key = $this->cache->keys[0];
+        // Clear only the steps slot in the shared Leg vtable. Still a valid no-steps response.
+        $bytes = substr($this->cache->get($key), 32);
+        self::assertSame(pack('v', 8), substr($bytes, 9670, 2));
+        $bad = substr_replace($bytes, "\0\0", 9670, 2);
+        $decoded = new \PhpOsrm\Response\RouteResponse(new Response(200, [], $bad), ResponseFormat::FlatBuffers);
+        self::assertSame([], $decoded->routes[0]->legs[0]->steps);
+        self::assertTrue($this->cache->set($key, hash('sha256', $key . $bad, true) . $bad, 60));
+        self::assertEquals($live, $client->route($request));
+        self::assertCount(0, $this->http);
+        self::assertSame($bytes, substr($this->cache->get($key), 32));
+        self::assertEquals($live, $client->route($request));
+        self::assertCount(3, $this->cache->keys);
     }
 
     public function testExpiryOverridesAndBypass(): void
@@ -192,7 +374,7 @@ final class CacheTest extends TestCase
         $client = $this->client();
         $live = $client->route($this->route);
         $key = $this->cache->keys[0];
-        $bad = '{"code":"Ok"}';
+        $bad = file_get_contents(__DIR__ . '/fixtures/berlin/minimal.json');
         self::assertTrue($this->cache->set($key, hash('sha256', $key . $bad, true) . $bad, 60));
         self::assertEquals($live, $client->route($this->route));
         self::assertEquals($live, $client->route($this->route));

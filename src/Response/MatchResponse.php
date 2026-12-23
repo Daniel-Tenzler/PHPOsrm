@@ -19,7 +19,17 @@ final readonly class MatchResponse extends JsonResponse
         parent::__construct($response, $format, 'match');
         $this->matchings = $this->routesFrom('matchings', Matching::class);
         $this->tracepoints = $this->root->optional('tracepoints')?->map(
-            static fn(Field $v) => $v->nullable() === null ? null : new Tracepoint($v)
+            function (Field $v) {
+                if ($v->nullable() === null) {
+                    return null;
+                }
+                $point = new Tracepoint($v);
+                $matching = $this->matchings[$point->matchings_index] ?? $v->get('matchings_index')->invalid();
+                if ($point->waypoint_index !== null && $point->waypoint_index > count($matching->legs)) {
+                    $v->get('waypoint_index')->invalid();
+                }
+                return $point;
+            }
         );
     }
 }

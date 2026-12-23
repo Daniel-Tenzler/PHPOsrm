@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpOsrm\ValueObject;
 
+use PhpOsrm\Decimal;
 use PhpOsrm\Exception\ValidationException;
 
 final readonly class Coordinate implements \Stringable
@@ -27,7 +28,6 @@ final readonly class Coordinate implements \Stringable
 
     public function __toString(): string
     {
-        return json_encode($this->longitude, JSON_THROW_ON_ERROR) . ','
-            . json_encode($this->latitude, JSON_THROW_ON_ERROR);
+        return Decimal::format($this->longitude) . ',' . Decimal::format($this->latitude);
     }
 }

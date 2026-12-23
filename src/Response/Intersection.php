@@ -22,13 +22,14 @@ final readonly class Intersection
     public function __construct(Field $field)
     {
         $this->location = $field->get('location')->position();
-        $this->bearings = $field->get('bearings')->map(static fn(Field $v) => $v->index());
+        $this->bearings = $field->get('bearings')->map(static fn(Field $v) => $v->index(359));
         $this->entry = $field->get('entry')->map(static fn(Field $v) => $v->boolean());
         if (count($this->bearings) !== count($this->entry)) {
             $field->get('entry')->invalid();
         }
-        $this->in = $field->optional('in')?->index();
-        $this->out = $field->optional('out')?->index();
+        $last = count($this->bearings) - 1;
+        $this->in = $field->optional('in')?->index($last);
+        $this->out = $field->optional('out')?->index($last);
         $this->classes = $field->optional('classes')?->map(static fn(Field $v) => $v->text());
         $this->lanes = $field->optional('lanes')?->map(static fn(Field $v) => new Lane($v));
     }

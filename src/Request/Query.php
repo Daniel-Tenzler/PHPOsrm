@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpOsrm\Request;
 
+use PhpOsrm\Decimal;
 use PhpOsrm\Exception\ValidationException;
 use PhpOsrm\ValueObject\Bearing;
 use PhpOsrm\ValueObject\Coordinate;
@@ -64,7 +65,7 @@ final readonly class Query
                 is_array($value) => $this->elements($name, $value),
                 is_bool($value) => $value ? 'true' : 'false',
                 is_int($value) => (string) $value,
-                is_float($value) && is_finite($value) && $value > 0 => json_encode($value, JSON_THROW_ON_ERROR),
+                is_float($value) && is_finite($value) && $value > 0 => Decimal::format($value),
                 $value instanceof \BackedEnum => (string) $value->value,
                 default => throw new ValidationException("Invalid $name."),
             };
@@ -110,6 +111,7 @@ final readonly class Query
             $parts[] = match (true) {
                 $value instanceof \BackedEnum => $value->value,
                 $value instanceof Bearing, is_string($value) => (string) $value,
+                is_float($value) => Decimal::format($value),
                 default => json_encode($value, JSON_THROW_ON_ERROR),
             };
             $previous = $value;

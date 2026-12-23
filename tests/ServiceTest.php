@@ -69,7 +69,9 @@ final class ServiceTest extends TestCase
 
     public function testRoute(): void
     {
-        $this->fixture('route');
+        $data = json_decode(file_get_contents(__DIR__ . '/fixtures/berlin/full.json'));
+        unset($data->waypoints);
+        $this->stub->append(new Response(200, [], json_encode($data, JSON_THROW_ON_ERROR)));
         $result = $this->client->route(new RouteRequest(
             $this->points,
             profile: 'car_custom-1',
@@ -79,7 +81,7 @@ final class ServiceTest extends TestCase
             overview: Overview::Full,
             annotations: [Annotation::Nodes, Annotation::Speed],
             continueStraight: false,
-            waypoints: [0, 2],
+            waypoints: [0, 1, 2],
             bearings: [null, new Bearing(360, 180), null],
             radiuses: [0, null, Radius::Unlimited],
             hints: [str_repeat('a', 112), null, null],
@@ -91,20 +93,20 @@ final class ServiceTest extends TestCase
         ));
         $this->target(
             'route/v1/car_custom-1/13.4,52.5;13.41,52.51;13.42,52.52?alternatives=2&steps=true'
-            . '&geometries=geojson&overview=full&annotations=nodes%2Cspeed&continue_straight=false&waypoints=0%3B2'
+            . '&geometries=geojson&overview=full&annotations=nodes%2Cspeed&continue_straight=false&waypoints=0%3B1%3B2'
             . '&bearings=%3B360%2C180%3B&radiuses=0%3B%3Bunlimited&hints=' . str_repeat('a', 112) . '%3B%3B'
             . '&approaches=curb%3B%3Bopposite&generate_hints=false&exclude=toll%2Cmotorway'
             . '&snapping=any&skip_waypoints=true'
         );
-        self::assertCount(2, $result->routes);
-        self::assertSame(1034.5, $result->routes[0]->distance);
+        self::assertCount(1, $result->routes);
+        self::assertSame(4733.2, $result->routes[0]->distance);
         self::assertSame('LineString', $result->routes[0]->data->geometry->type);
         self::assertNull($result->waypoints);
     }
 
     public function testDefaults(): void
     {
-        $this->fixture('route');
+        $this->fixture('berlin/route');
         $this->client->route(new RouteRequest($this->points));
         $this->target('route/v1/driving/13.4,52.5;13.41,52.51;13.42,52.52');
         self::assertSame('180,-90', (string) Coordinate::fromLatLng(-90, 180));
@@ -143,7 +145,12 @@ final class ServiceTest extends TestCase
         self::assertSame([[524, 725]], $result->distances);
         self::assertSame([[0, 1]], $result->fallbackSpeedCells);
         $this->stub->append(new Response(200, [], '{"code":"Ok","durations":[[0,null,1]]}'));
-        $result = $this->client->table(new TableRequest($this->points, sources: [0], destinations: Subset::All));
+        $result = $this->client->table(new TableRequest(
+            $this->points,
+            sources: [0],
+            destinations: Subset::All,
+            skipWaypoints: true,
+        ));
         self::assertSame([[0, null, 1]], $result->durations);
         self::assertNull($result->distances);
     }
@@ -154,7 +161,7 @@ final class ServiceTest extends TestCase
         try {
             setlocale(LC_NUMERIC, 'de_DE.UTF-8', 'German_Germany.1252');
             self::assertSame('13.4,52.5', (string) $this->points[0]);
-            $this->fixture('route');
+            $this->fixture('berlin/route');
             $line = new EncodedPolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
             self::assertSame(3, $line->count);
             $this->client->route(new RouteRequest($line, alternatives: false, radiuses: [null, 1.25, null]));
@@ -166,13 +173,45 @@ final class ServiceTest extends TestCase
         }
     }
 
+    public function testPrecisionAndCustomProfile(): void
+    {
+        $old = ini_set('serialize_precision', '4');
+        $precision = ini_set('precision', '3');
+        $locale = setlocale(LC_NUMERIC, '0');
+        try {
+            setlocale(LC_NUMERIC, 'de_DE.UTF-8', 'German_Germany.1252');
+            $a = Coordinate::fromLngLat(13.388861, -0.000000123456);
+            $b = Coordinate::fromLngLat(13.388862, -0.0);
+            $request = new TableRequest(
+                [$a, $b],
+                fallbackSpeed: 1.23456789,
+                scaleFactor: 0.000001234567,
+                radiuses: [0.123456789, 0],
+            );
+            self::assertSame('13.388861,-0.000000123456;13.388862,0', $request->path);
+            self::assertSame('1.23456789', $request->options['fallback_speed']);
+            self::assertSame('0.000001234567', $request->options['scale_factor']);
+            self::assertSame('0.123456789;0', $request->options['radiuses']);
+            self::assertSame('4', ini_get('serialize_precision'));
+        } finally {
+            ini_set('serialize_precision', $old);
+            ini_set('precision', $precision);
+            setlocale(LC_NUMERIC, $locale);
+        }
+        $this->fixture('berlin/route');
+        $this->client->route(new RouteRequest($this->points, 'car.v2~region:fast'));
+        $this->target('route/v1/car.v2~region:fast/13.4,52.5;13.41,52.51;13.42,52.52');
+    }
+
     public function testInvalidProfileNeverSent(): void
     {
-        try {
-            $this->client->route(new RouteRequest($this->points, profile: '../car'));
-            self::fail('Expected profile rejection');
-        } catch (ConfigurationException) {
-            self::assertNull($this->stub->getLastRequest());
+        foreach (['.', '..', '../car', '%2e%2e', 'car?x', 'car#x', 'car\\bike'] as $profile) {
+            try {
+                $this->client->route(new RouteRequest($this->points, profile: $profile));
+                self::fail('Expected profile rejection');
+            } catch (ConfigurationException) {
+                self::assertNull($this->stub->getLastRequest());
+            }
         }
     }
 
@@ -192,7 +231,7 @@ final class ServiceTest extends TestCase
             steps: false,
             geometries: Geometry::Polyline6,
             overview: Overview::Simplified,
-            annotations: true,
+            annotations: false,
             timestamps: [0, 5, 7, 100, 110],
             gaps: Gaps::Split,
             tidy: false,
@@ -200,7 +239,7 @@ final class ServiceTest extends TestCase
         ));
         $this->target(
             'match/v1/driving/polyline(%3F%3FAABBCCDD)?steps=false&geometries=polyline6&overview=simplified'
-            . '&annotations=true&timestamps=0%3B5%3B7%3B100%3B110&gaps=split&tidy=false'
+            . '&annotations=false&timestamps=0%3B5%3B7%3B100%3B110&gaps=split&tidy=false'
             . '&radiuses=1.5%3B%3B3%3B4%3B5'
         );
         self::assertCount(2, $result->matchings);
@@ -218,14 +257,14 @@ final class ServiceTest extends TestCase
             roundtrip: false,
             source: Source::First,
             destination: Destination::Any,
-            steps: true,
+            steps: false,
             geometries: Geometry::Polyline,
             overview: Overview::None,
             annotations: false,
         ));
         $this->target(
             'trip/v1/driving/13.4,52.5;13.41,52.51;13.42,52.52?roundtrip=false&source=first&destination=any'
-            . '&steps=true&geometries=polyline&overview=false&annotations=false'
+            . '&steps=false&geometries=polyline&overview=false&annotations=false'
         );
         self::assertSame([0, 2, 1], array_column($result->waypoints, 'waypoint_index'));
         self::assertSame(300.0, $result->trips[0]->duration);
