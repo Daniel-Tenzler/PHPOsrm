@@ -1,0 +1,14 @@
+{
+  "code":"Ok",
+  "matchings":[
+    {"distance":103,"duration":10,"confidence":0.98,"geometry":"??AA"},
+    {"distance":72,"duration":8,"confidence":0.85,"geometry":"AAEE"}
+  ],
+  "tracepoints":[
+    {"matchings_index":0,"waypoint_index":0},
+    {"matchings_index":0,"waypoint_index":1},
+    null,
+    {"matchings_index":1,"waypoint_index":0},
+    {"matchings_index":1,"waypoint_index":1}
+  ]
+}

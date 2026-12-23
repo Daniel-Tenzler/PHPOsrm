@@ -8,8 +8,35 @@ PHP 8.3+ SDK for an existing OSRM server. In development; install from a checkou
 require 'vendor/autoload.php';
 
 use PhpOsrm\ClientFactory;
+use PhpOsrm\Request\RouteRequest;
+use PhpOsrm\ValueObject\Coordinate;
 
 $client = ClientFactory::create(baseUrl: 'http://localhost:5000');
+$route = $client->route(new RouteRequest(coordinates: [
+    Coordinate::fromLatLng(52.517037, 13.388860),
+    Coordinate::fromLatLng(52.529407, 13.397634),
+]));
+echo $route->routes[0]->distance; // meters
+```
+
+See the [request coverage matrix](docs/core-api.md) for all options. Typed requests accept `Coordinate` lists or a `PhpOsrm\ValueObject\EncodedPolyline` (raw encoded string, precision 5 or 6). Use `null` to omit a parameter or leave a positional element blank. A profile string selects a URL path, **not** a new routing graph: the data and travel mode were prepared on the server.
+
+JSON results retain the decoded document as `->data`; routes, matchings and trips expose `distance` (meters), `duration` (seconds) and their own `data`. Waypoints and tracepoints are decoded objects until phase 3. Tables preserve `null` cells, and tiles expose unchanged bytes as `->body`. Invalid option values throw `PhpOsrm\Exception\ValidationException`; service failures throw `PhpOsrm\Exception\ResponseException` with `status` and optional `osrmCode`. SDK exceptions implement `PhpOsrm\Exception\OsrmException`.
+
+Run the [examples](examples) against a local Berlin dataset. Set `OSRM_BASE_URL` for another base URL (including a reverse proxy prefix); otherwise the examples use `http://localhost:5000`.
+
+```sh
+php examples/route.php
+php examples/table.php
+php examples/nearest.php
+php examples/match.php
+php examples/trip.php
+php examples/tile.php
+```
+
+### Low-level access
+
+```php
 $response = $client->request('route', 'driving', '13.388860,52.517037;13.397634,52.529407', [
     'overview' => 'false',
 ]);
@@ -24,9 +51,9 @@ Register the factory result as `PhpOsrm\Contract\ClientInterface` in your contai
 
 ## Design decisions
 
-- Working package name: `daniel-tenzler/php-osrm`. License pending maintainer selection; Composer marks the package proprietary in the interim.
+- Working package name: `daniel-tenzler/php-osrm`. Licensed under the [MIT License](LICENSE).
 - Target `ghcr.io/project-osrm/osrm-backend:v6.0.0` and its [HTTP reference](https://github.com/Project-OSRM/osrm-backend/blob/v6.0.0/docs/http.md). The URL version is `v1`, independent of the backend release. Live compatibility testing is pending.
-- Phase 2 will add these signatures. A `route(array|RouteRequest $coordinates)` shortcut would give request objects a misleading named argument and would not generalize to tiles. Use one typed request per method instead.
+- `ClientInterface` uses one typed request per method. A `route(array|RouteRequest $coordinates)` shortcut would give request objects a misleading named argument and would not generalize to tiles.
 
 ```php
 public function route(RouteRequest $request): RouteResponse;

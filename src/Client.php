@@ -7,6 +7,18 @@ namespace PhpOsrm;
 use PhpOsrm\Contract\ClientInterface;
 use PhpOsrm\Exception\ConfigurationException;
 use PhpOsrm\Exception\TransportException;
+use PhpOsrm\Request\RouteRequest;
+use PhpOsrm\Response\RouteResponse;
+use PhpOsrm\Request\TableRequest;
+use PhpOsrm\Response\TableResponse;
+use PhpOsrm\Request\NearestRequest;
+use PhpOsrm\Response\NearestResponse;
+use PhpOsrm\Request\MatchRequest;
+use PhpOsrm\Response\MatchResponse;
+use PhpOsrm\Request\TripRequest;
+use PhpOsrm\Response\TripResponse;
+use PhpOsrm\Request\TileRequest;
+use PhpOsrm\Response\TileResponse;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface as HttpClient;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -21,6 +33,42 @@ final readonly class Client implements ClientInterface
         private RequestFactoryInterface $requestFactory,
         private ?LoggerInterface $logger = null,
     ) {
+    }
+
+    public function route(RouteRequest $request): RouteResponse
+    {
+        $response = $this->request('route', $request->profile, $request->path, $request->options);
+        return new RouteResponse($response);
+    }
+
+    public function table(TableRequest $request): TableResponse
+    {
+        $response = $this->request('table', $request->profile, $request->path, $request->options);
+        return new TableResponse($response);
+    }
+
+    public function nearest(NearestRequest $request): NearestResponse
+    {
+        $response = $this->request('nearest', $request->profile, $request->path, $request->options);
+        return new NearestResponse($response);
+    }
+
+    public function match(MatchRequest $request): MatchResponse
+    {
+        $response = $this->request('match', $request->profile, $request->path, $request->options);
+        return new MatchResponse($response);
+    }
+
+    public function trip(TripRequest $request): TripResponse
+    {
+        $response = $this->request('trip', $request->profile, $request->path, $request->options);
+        return new TripResponse($response);
+    }
+
+    public function tile(TileRequest $request): TileResponse
+    {
+        $response = $this->request('tile', $request->profile, $request->path);
+        return new TileResponse($response);
     }
 
     public function request(string $service, string $profile, string $payload, array $options = []): ResponseInterface

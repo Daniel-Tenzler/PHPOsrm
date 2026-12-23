@@ -1,0 +1,8 @@
+{
+  "code":"Ok",
+  "durations":[[83.5,145]],
+  "distances":[[524,725]],
+  "fallback_speed_cells":[[0,1]],
+  "sources":[{"name":"A"}],
+  "destinations":[{"name":"B"},{"name":"C"}]
+}
