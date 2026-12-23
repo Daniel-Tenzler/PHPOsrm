@@ -1,14 +1,14 @@
 {
   "code":"Ok",
   "matchings":[
-    {"distance":103,"duration":10,"confidence":0.98,"geometry":"??AA"},
-    {"distance":72,"duration":8,"confidence":0.85,"geometry":"AAEE"}
+    {"distance":103,"duration":10,"confidence":0.98,"geometry":"??AA","legs":[{"distance":103,"duration":10}]},
+    {"distance":72,"duration":8,"confidence":0.85,"geometry":"AAEE","legs":[{"distance":72,"duration":8}]}
   ],
   "tracepoints":[
-    {"matchings_index":0,"waypoint_index":0},
-    {"matchings_index":0,"waypoint_index":1},
+    {"matchings_index":0,"waypoint_index":0,"alternatives_count":0,"distance":1,"location":[13.4,52.5]},
+    {"matchings_index":0,"waypoint_index":1,"alternatives_count":1,"distance":2,"location":[13.41,52.51]},
     null,
-    {"matchings_index":1,"waypoint_index":0},
-    {"matchings_index":1,"waypoint_index":1}
+    {"matchings_index":1,"waypoint_index":0,"alternatives_count":0,"distance":1,"location":[13.42,52.52]},
+    {"matchings_index":1,"waypoint_index":1,"alternatives_count":0,"distance":3,"location":[13.43,52.53]}
   ]
 }

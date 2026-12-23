@@ -14,27 +14,27 @@ use UnexpectedValueException;
 /** @internal Map the shared FBResult envelope to the service's response document. */
 final class Decoder
 {
-    public static function decode(string $body, int $status, string $service): stdClass
+    public static function decode(#[\SensitiveParameter] string $body, int $status, string $service): stdClass
     {
         ResponseFormat::requireRuntime();
         // OSRM can reject the query before it selects an output format.
         if (str_starts_with(ltrim($body), '{')) {
             $error = json_decode($body);
             $code = $error instanceof stdClass ? ($error->code ?? null) : null;
-            throw new ResponseException($status, is_string($code) && $code !== 'Ok' ? $code : null);
+            throw ResponseException::failure($status, $code);
         }
         try {
             $root = (new Reader($body))->read();
             if ($root->error || isset($root->code) || $status !== 200) {
                 $error = $root->code ?? null;
                 $code = $error instanceof stdClass ? ($error->code ?? null) : null;
-                throw new ResponseException($status, is_string($code) ? $code : null);
+                throw ResponseException::failure($status, $code);
             }
             return self::document($root, $service);
         } catch (ResponseException $error) {
             throw $error;
         } catch (\Throwable) {
-            throw new ResponseException($status);
+            throw ResponseException::failure($status);
         }
     }
 
@@ -142,7 +142,7 @@ final class Decoder
             $data->annotation = $data->annotations;
             unset($data->annotations);
         } elseif ($name === 'StepManeuver') {
-            $data->type = self::label(ManeuverType::Name($data->type));
+            $data->type = self::label($data->type, true);
             if ($data->modifier === Turn::None) {
                 unset($data->modifier);
             } else {
@@ -167,11 +167,19 @@ final class Decoder
 
     private static function turn(mixed $value): string
     {
-        return $value === Turn::UTurn ? 'uturn' : self::label(Turn::Name($value));
+        return $value === Turn::UTurn ? 'uturn' : self::label($value);
     }
 
-    private static function label(mixed $value): string
+    private static function label(mixed $id, bool $maneuver = false): string
     {
+        if (!is_int($id)) {
+            throw new UnexpectedValueException();
+        }
+        try {
+            $value = $maneuver ? ManeuverType::Name($id) : Turn::Name($id);
+        } catch (\Exception) {
+            return "unknown:$id";
+        }
         if (!is_string($value)) {
             throw new UnexpectedValueException();
         }

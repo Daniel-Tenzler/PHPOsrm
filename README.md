@@ -21,7 +21,9 @@ echo $route->routes[0]->distance; // meters
 
 See the [request coverage matrix](docs/core-api.md) for all options. Typed requests accept `Coordinate` lists or a `PhpOsrm\ValueObject\EncodedPolyline` (raw encoded string, precision 5 or 6). Use `null` to omit a parameter or leave a positional element blank. A profile string selects a URL path, **not** a new routing graph: the data and travel mode were prepared on the server.
 
-JSON results retain the decoded document as `->data`; routes, matchings and trips expose `distance` (meters), `duration` (seconds) and their own `data`. Waypoints and tracepoints are decoded objects until phase 3. Tables preserve `null` cells, and tiles expose unchanged bytes as `->body`. Invalid option values throw `PhpOsrm\Exception\ValidationException`; service failures throw `PhpOsrm\Exception\ResponseException` with `status` and optional `osrmCode`. SDK exceptions implement `PhpOsrm\Exception\OsrmException`.
+Both formats expose [typed results and SDK exceptions](docs/responses.md). For example, with `steps: true`, read `$route->routes[0]->legs[0]->steps[0]->maneuver->type`. Waypoints and tracepoints are now readonly models with wire-name properties, not `stdClass`. Responses and routes retain the decoded `->data` for compatibility. JSON tables preserve `null` cells; tiles expose unchanged bytes as `->body`.
+
+Catch `PhpOsrm\Exception\NoRouteException` for a disconnected route or `PhpOsrm\Exception\OsrmException` for all SDK errors. Existing `ResponseException` catches still cover API, authentication and malformed-response failures, including `status` and optional `osrmCode`. See the [route example](examples/route.php).
 
 Run the [examples](examples) against a local Berlin dataset. Set `OSRM_BASE_URL` for another base URL (including a reverse proxy prefix); otherwise the examples use `http://localhost:5000`.
 

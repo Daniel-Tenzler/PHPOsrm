@@ -5,63 +5,55 @@ declare(strict_types=1);
 namespace PhpOsrm\Response;
 
 use PhpOsrm\Exception\ResponseException;
-use PhpOsrm\ResponseFormat;
 use PhpOsrm\FlatBuffers\Decoder;
+use PhpOsrm\ResponseFormat;
 use Psr\Http\Message\ResponseInterface;
 
 abstract readonly class JsonResponse
 {
     public \stdClass $data;
+    public ?string $dataVersion;
+    protected Field $root;
 
     protected function __construct(ResponseInterface $response, ResponseFormat $format, string $service)
     {
-        $body = (string) $response->getBody();
+        $body = ResponseBody::read($response);
+        $status = $response->getStatusCode();
         $data = $format === ResponseFormat::Json
             ? json_decode($body, flags: JSON_BIGINT_AS_STRING)
-            : Decoder::decode($body, $response->getStatusCode(), $service);
+            : Decoder::decode($body, $status, $service);
         $code = $data instanceof \stdClass ? ($data->code ?? null) : null;
-        if ($response->getStatusCode() !== 200 || !$data instanceof \stdClass || $code !== 'Ok') {
-            throw new ResponseException($response->getStatusCode(), is_string($code) ? $code : null);
+        if ($status !== 200 || !$data instanceof \stdClass || (is_string($code) && $code !== '' && $code !== 'Ok')) {
+            throw ResponseException::failure($status, $code);
         }
         $this->data = $data;
+        $this->root = new Field($data);
+        if ($code !== 'Ok') {
+            $this->root->get('code')->invalid();
+        }
+        $this->dataVersion = $this->root->optional('data_version')?->text();
     }
 
-    /** @return list<\stdClass>|null */
+    /** @return list<Waypoint>|null */
     protected function objects(string $field): ?array
     {
-        $items = $this->data->$field ?? null;
-        if ($items === null) {
-            return null;
-        }
-        if (!is_array($items) || !array_is_list($items)) {
-            throw new ResponseException(200);
-        }
-        $result = [];
-        foreach ($items as $item) {
-            if (!$item instanceof \stdClass) {
-                throw new ResponseException(200);
-            }
-            $result[] = $item;
-        }
-        return $result;
+        return $this->root->optional($field)?->map(static fn(Field $v) => new Waypoint($v));
     }
 
-    /** @return list<Route> */
-    protected function routesFrom(string $field): array
+    /**
+     * @template T of Route
+     * @param class-string<T> $class
+     * @return non-empty-list<T>
+     */
+    protected function routesFrom(string $field, string $class): array
     {
-        $items = $this->objects($field);
-        if (!$items) {
-            throw new ResponseException(200);
-        }
-        $routes = [];
-        foreach ($items as $item) {
-            $distance = $item->distance ?? null;
-            $duration = $item->duration ?? null;
-            if ((!is_float($distance) && !is_int($distance)) || (!is_float($duration) && !is_int($duration))) {
-                throw new ResponseException(200);
-            }
-            $routes[] = new Route($distance, $duration, $item);
-        }
-        return $routes;
+        $list = $this->root->get($field);
+        $routes = $list->map(static fn(Field $v) => new $class(
+            $v->get('distance')->number(),
+            $v->get('duration')->number(),
+            $v->object(),
+            $v,
+        ));
+        return $routes ?: $list->invalid();
     }
 }

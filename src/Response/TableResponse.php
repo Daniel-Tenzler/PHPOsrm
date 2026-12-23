@@ -6,62 +6,62 @@ namespace PhpOsrm\Response;
 
 use PhpOsrm\ResponseFormat;
 use Psr\Http\Message\ResponseInterface;
-use PhpOsrm\Exception\ResponseException;
 
 final readonly class TableResponse extends JsonResponse
 {
     /** @var list<list<int|float|null>>|null */
     public ?array $durations;
-
     /** @var list<list<int|float|null>>|null */
     public ?array $distances;
-
-    /** @var list<\stdClass>|null */
+    /** @var list<Waypoint>|null */
     public ?array $sources;
-
-    /** @var list<\stdClass>|null */
+    /** @var list<Waypoint>|null */
     public ?array $destinations;
-
-    /** @var list<list<int|float|null>>|null */
+    /** @var list<array{int,int}>|null */
     public ?array $fallbackSpeedCells;
 
     public function __construct(ResponseInterface $response, ResponseFormat $format = ResponseFormat::Json)
     {
         parent::__construct($response, $format, 'table');
-        $this->durations = $this->matrix('durations');
-        $this->distances = $this->matrix('distances');
         $this->sources = $this->objects('sources');
         $this->destinations = $this->objects('destinations');
-        $this->fallbackSpeedCells = $this->matrix('fallback_speed_cells');
-        if ($this->durations === null && $this->distances === null) {
-            throw new ResponseException(200);
-        }
+        $this->durations = $this->matrix('durations');
+        $this->distances = $this->matrix('distances', $this->durations);
+        $matrix = $this->durations ?? $this->distances ?? $this->root->get('durations')->invalid();
+        $this->fallbackSpeedCells = $this->root->optional('fallback_speed_cells')?->map(
+            static function (Field $v) use ($matrix) {
+                $pair = $v->map(static fn(Field $id) => $id->index());
+                if (count($pair) !== 2 || !array_key_exists($pair[1], $matrix[$pair[0]] ?? [])) {
+                    $v->invalid();
+                }
+                return [$pair[0], $pair[1]];
+            }
+        );
     }
 
-    /** @return list<list<int|float|null>>|null */
-    private function matrix(string $name): ?array
+    /**
+     * @param list<list<int|float|null>>|null $reference
+     * @return list<list<int|float|null>>|null
+     */
+    private function matrix(string $name, ?array $reference = null): ?array
     {
-        $rows = $this->data->$name ?? null;
-        if ($rows === null) {
+        $field = $this->root->optional($name);
+        if ($field === null) {
             return null;
         }
-        if (!is_array($rows) || !array_is_list($rows)) {
-            throw new ResponseException(200);
-        }
-        $matrix = [];
-        foreach ($rows as $row) {
-            if (!is_array($row) || !array_is_list($row)) {
-                throw new ResponseException(200);
+        $columns = $this->destinations ?? ($reference[0] ?? null);
+        $width = $columns === null ? null : count($columns);
+        $rows = $field->map(static function (Field $row) use (&$width) {
+            $cells = $row->map(static fn(Field $cell) => $cell->nullable()?->number());
+            $width ??= count($cells);
+            if (!$cells || count($cells) !== $width) {
+                $row->invalid();
             }
-            $cells = [];
-            foreach ($row as $cell) {
-                if ($cell !== null && !is_int($cell) && !is_float($cell)) {
-                    throw new ResponseException(200);
-                }
-                $cells[] = $cell;
-            }
-            $matrix[] = $cells;
+            return $cells;
+        });
+        if (!$rows || count($rows) !== count($this->sources ?? $reference ?? $rows)) {
+            $field->invalid();
         }
-        return $matrix;
+        return $rows;
     }
 }

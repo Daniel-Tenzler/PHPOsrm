@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use PhpOsrm\ClientFactory;
-use PhpOsrm\Exception\ResponseException;
+use PhpOsrm\Exception\NoSegmentException;
 use PhpOsrm\Request\Geometry;
 use PhpOsrm\Request\MatchRequest;
 use PhpOsrm\Request\NearestRequest;
@@ -85,7 +85,7 @@ foreach (ResponseFormat::cases() as $format) {
     try {
         $client->nearest(new NearestRequest([$origin], radiuses: [1]));
         throw new RuntimeException('Expected NoSegment.');
-    } catch (ResponseException $error) {
+    } catch (NoSegmentException $error) {
         if ($error->status !== 400 || $error->osrmCode !== 'NoSegment') {
             throw $error;
         }

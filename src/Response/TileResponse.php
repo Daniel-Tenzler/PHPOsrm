@@ -13,12 +13,15 @@ final readonly class TileResponse
 
     public function __construct(ResponseInterface $response)
     {
-        $body = (string) $response->getBody();
+        $body = ResponseBody::read($response);
         $type = strtolower($response->getHeaderLine('Content-Type'));
-        if ($response->getStatusCode() !== 200 || str_contains($type, 'json') || str_contains($type, 'text/')) {
+        if (
+            $response->getStatusCode() !== 200 || str_contains($type, 'json') || str_contains($type, 'text/')
+            || preg_match('/^\s*(?:\{|<!doctype\s+html|<html\b)/i', $body)
+        ) {
             $error = json_decode($body);
             $code = $error instanceof \stdClass ? ($error->code ?? null) : null;
-            throw new ResponseException($response->getStatusCode(), is_string($code) ? $code : null);
+            throw ResponseException::failure($response->getStatusCode(), $code);
         }
         $this->body = $body;
     }

@@ -9,16 +9,16 @@ use Psr\Http\Message\ResponseInterface;
 
 final readonly class RouteResponse extends JsonResponse
 {
-    /** @var list<Route> */
+    /** @var non-empty-list<Route> */
     public array $routes;
 
-    /** @var list<\stdClass>|null */
+    /** @var list<Waypoint>|null */
     public ?array $waypoints;
 
     public function __construct(ResponseInterface $response, ResponseFormat $format = ResponseFormat::Json)
     {
         parent::__construct($response, $format, 'route');
-        $this->routes = $this->routesFrom('routes');
+        $this->routes = $this->routesFrom('routes', Route::class);
         $this->waypoints = $this->objects('waypoints');
     }
 }

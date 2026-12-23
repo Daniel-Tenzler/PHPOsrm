@@ -9,7 +9,7 @@ use Psr\Http\Message\ResponseInterface;
 
 final readonly class NearestResponse extends JsonResponse
 {
-    /** @var list<\stdClass>|null */
+    /** @var list<Waypoint>|null */
     public ?array $waypoints;
 
     public function __construct(ResponseInterface $response, ResponseFormat $format = ResponseFormat::Json)

@@ -309,6 +309,10 @@ final class ServiceTest extends TestCase
     public function testValidation(callable $build): void
     {
         $this->expectException(ValidationException::class);
-        $build();
+        try {
+            $build();
+        } finally {
+            self::assertNull($this->stub->getLastRequest());
+        }
     }
 }

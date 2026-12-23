@@ -21,5 +21,8 @@ $result = client()->match(new MatchRequest(
     radiuses: [20, 20, 20, 20],
 ));
 foreach ($result->matchings as $matching) {
-    printf("%.1f m matched\n", $matching->distance);
+    printf("%.1f m matched, confidence %.3f\n", $matching->distance, $matching->confidence);
+}
+foreach ($result->tracepoints ?? [] as $i => $point) {
+    printf("Sample %d: matching %s\n", $i, $point->matchings_index ?? 'none');
 }

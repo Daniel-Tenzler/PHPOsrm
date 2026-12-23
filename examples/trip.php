@@ -8,4 +8,6 @@ use PhpOsrm\Request\TripRequest;
 require __DIR__ . '/bootstrap.php';
 
 $result = client()->trip(new TripRequest(berlin(), roundtrip: false, source: Source::First));
-print_r(array_column($result->waypoints ?? [], 'waypoint_index'));
+foreach ($result->waypoints ?? [] as $input => $point) {
+    printf("Input %d: trip %d, stop %d\n", $input, $point->trips_index, $point->waypoint_index);
+}

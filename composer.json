@@ -27,8 +27,8 @@
     }},
     "scripts": {
         "test": "phpunit --bootstrap vendor/autoload.php tests",
-        "analyse": "phpstan analyse --level=max src",
-        "style": "phpcs --standard=PSR12 src tests",
+        "analyse": "phpstan analyse --level=max src examples",
+        "style": "phpcs --standard=PSR12 src tests examples",
         "check": ["@composer validate --strict", "@style", "@analyse", "@test"]
     }
 }

@@ -6,40 +6,20 @@ namespace PhpOsrm\Response;
 
 use PhpOsrm\ResponseFormat;
 use Psr\Http\Message\ResponseInterface;
-use PhpOsrm\Exception\ResponseException;
 
 final readonly class MatchResponse extends JsonResponse
 {
-    /** @var list<Route> */
+    /** @var non-empty-list<Matching> */
     public array $matchings;
-
-    /** @var list<\stdClass|null>|null */
+    /** @var list<Tracepoint|null>|null */
     public ?array $tracepoints;
 
     public function __construct(ResponseInterface $response, ResponseFormat $format = ResponseFormat::Json)
     {
         parent::__construct($response, $format, 'match');
-        $this->matchings = $this->routesFrom('matchings');
-        $this->tracepoints = $this->tracepointsFromData();
-    }
-
-    /** @return list<\stdClass|null>|null */
-    private function tracepointsFromData(): ?array
-    {
-        $points = $this->data->tracepoints ?? null;
-        if ($points === null) {
-            return null;
-        }
-        if (!is_array($points) || !array_is_list($points)) {
-            throw new ResponseException(200);
-        }
-        $result = [];
-        foreach ($points as $point) {
-            if ($point !== null && !$point instanceof \stdClass) {
-                throw new ResponseException(200);
-            }
-            $result[] = $point;
-        }
-        return $result;
+        $this->matchings = $this->routesFrom('matchings', Matching::class);
+        $this->tracepoints = $this->root->optional('tracepoints')?->map(
+            static fn(Field $v) => $v->nullable() === null ? null : new Tracepoint($v)
+        );
     }
 }
