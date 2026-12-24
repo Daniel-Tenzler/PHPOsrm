@@ -27,7 +27,9 @@ enum ResponseFormat
     public static function requireRuntime(): void
     {
         if (!class_exists(ByteBuffer::class)) {
-            throw new ConfigurationException('Install google/flatbuffers:^25.12.19 to decode FlatBuffers.');
+            throw new ConfigurationException(
+                'Run composer require "google/flatbuffers:^25.12.19 || ^26.0.0" to decode FlatBuffers.'
+            );
         }
         if (PHP_INT_SIZE !== 8 || !ByteBuffer::isLittleEndian()) {
             throw new ConfigurationException('FlatBuffers requires 64-bit little-endian PHP.');

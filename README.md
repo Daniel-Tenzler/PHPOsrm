@@ -4,7 +4,9 @@ A typed PHP 8.3+ client for all six [OSRM](https://project-osrm.org/) services: 
 
 ## Quickstart
 
-From a checkout, run `composer install`. After publication, install with `composer require daniel-tenzler/php-osrm:^1.0`. This example needs an OSRM server with Berlin driving data.
+From a checkout, run `composer install`. 
+
+This example needs an OSRM server with Berlin driving data.
 
 ```php
 require 'vendor/autoload.php';

@@ -24,7 +24,7 @@
         "predis/predis": "^3.0"
     },
     "suggest": {
-        "google/flatbuffers": "Required for ResponseFormat::FlatBuffers (^25.12.19)",
+        "google/flatbuffers": "Required for ResponseFormat::FlatBuffers (^25.12.19 || ^26.0.0)",
         "symfony/cache": "Provides PSR-16 adapters for memory and Redis caching",
         "predis/predis": "PHP Redis client for the optional Redis cache example"
     },

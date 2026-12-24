@@ -43,7 +43,7 @@ php examples/tile.php
 
 ## Optional FlatBuffers
 
-JSON is the default. For binary responses on Route, Table, Nearest, Match and Trip install `composer require "google/flatbuffers:^25.12.19"` on 64-bit little-endian PHP. Bindings are included; no compiler is needed. Tiles always return MVT.
+JSON is the default. For binary responses on Route, Table, Nearest, Match and Trip, run `composer require "google/flatbuffers:^25.12.19 || ^26.0.0"` on 64-bit little-endian PHP. Bindings are included; no compiler is needed. Tiles always return MVT.
 
 ```php
 use PhpOsrm\ClientFactory;
