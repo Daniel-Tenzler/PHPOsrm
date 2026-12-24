@@ -19,16 +19,18 @@ final readonly class Query
     /** @param array<mixed>|EncodedPolyline $coordinates */
     public function __construct(array|EncodedPolyline $coordinates, bool $nearest = false)
     {
+        $this->count = $coordinates instanceof EncodedPolyline ? $coordinates->count : count($coordinates);
+        if ($nearest && $this->count !== 1) {
+            throw new ValidationException('Nearest requires exactly one coordinate.');
+        }
+        if (!$nearest && $this->count < 2) {
+            throw new ValidationException('At least two coordinates are required.');
+        }
         if ($coordinates instanceof EncodedPolyline) {
-            $this->count = $coordinates->count;
             $this->path = (string) $coordinates;
         } else {
             self::checkList($coordinates, Coordinate::class);
-            $this->count = count($coordinates);
             $this->path = implode(';', $coordinates);
-        }
-        if ($nearest ? $this->count !== 1 : $this->count < 2) {
-            throw new ValidationException('Incorrect number of coordinates.');
         }
     }
 

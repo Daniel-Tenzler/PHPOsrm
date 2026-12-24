@@ -23,6 +23,17 @@ For Route (including alternatives), Trip and Match, the client requires an overv
 
 Both structured formats require nonempty legs, confidence in `[0,1]`, valid tracepoint references, bearings in `[0,359]` and intersection indices within `bearings`. OSRM v6.0.0 can round north to 360 in binary maneuvers and intersections. The decoder maps exactly that value to zero; larger values are invalid. JSON already normalizes north. FlatBuffers scalar defaults may hide omissions: for example, an intermediate Match sample with explicit waypoints can report index zero instead of JSON null.
 
+## Returning JSON
+
+When forwarding an OSRM JSON result, encode `->data`. Encoding the entire response object includes both the decoded payload and the typed models, duplicating fields and changing the top-level structure.
+
+```php
+$result = $client->route(new \PhpOsrm\Request\RouteRequest($points));
+$json = json_encode($result->data, JSON_THROW_ON_ERROR);
+```
+
+If your framework encodes JSON for you, pass `$result->data` directly (for example, `new JsonResponse($result->data)` in Symfony). For a custom response, select typed fields such as `$result->routes[0]->distance`. Tiles expose binary bytes through `->body`.
+
 ## Following a route
 
 - `Route`, `Matching` and `Trip`: `distance`, `duration`, optional `weight`, `weight_name`, `geometry` and ordered `legs` between waypoints. `overview=false` omits route geometry. `geometries` selects an unchanged polyline/polyline6 string or a `LineString` with `type` and ordered `coordinates`.

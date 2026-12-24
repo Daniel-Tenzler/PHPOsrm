@@ -316,7 +316,8 @@ final class ServiceTest extends TestCase
         yield [fn() => new EncodedPolyline('??_', 6)];
         yield [fn() => new EncodedPolyline('??', 7)];
         yield [fn() => new EncodedPolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@_p~iF~ps|U')];
-        yield [fn() => new RouteRequest([])];
+        yield [fn() => new RouteRequest([]), 'At least two coordinates are required.'];
+        yield [fn() => new RouteRequest(new EncodedPolyline('??')), 'At least two coordinates are required.'];
         yield [fn() => new RouteRequest([1, 2])];
         yield [fn() => new RouteRequest($p, alternatives: -1)];
         yield [fn() => new RouteRequest($p, bearings: [null])];
@@ -330,7 +331,8 @@ final class ServiceTest extends TestCase
         yield [fn() => new TableRequest($p, destinations: [-1])];
         yield [fn() => new TableRequest($p, fallbackSpeed: 0)];
         yield [fn() => new TableRequest($p, scaleFactor: INF)];
-        yield [fn() => new NearestRequest($p)];
+        yield [fn() => new NearestRequest([]), 'Nearest requires exactly one coordinate.'];
+        yield [fn() => new NearestRequest($p), 'Nearest requires exactly one coordinate.'];
         yield [fn() => new NearestRequest(new EncodedPolyline('??'), number: 0)];
         yield [fn() => new MatchRequest($p, timestamps: [2, 1])];
         yield [fn() => new MatchRequest($p, timestamps: [-1, 0])];
@@ -345,9 +347,12 @@ final class ServiceTest extends TestCase
     }
 
     #[DataProvider('invalid')]
-    public function testValidation(callable $build): void
+    public function testValidation(callable $build, ?string $message = null): void
     {
         $this->expectException(ValidationException::class);
+        if ($message !== null) {
+            $this->expectExceptionMessage($message);
+        }
         try {
             $build();
         } finally {
